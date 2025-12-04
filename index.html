@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Temporitzador 5x5</title>
+    <!-- Carrega Tailwind CSS per a l'estil i el disseny responsive -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estils personalitzats per al mode fosc i la font Inter */
+        :root {
+            --color-bg: #111827; /* Gris fosc gairebé negre */
+            --color-primary: #fcd34d; /* Groc suau per al contrast */
+            --color-text: #e5e7eb; /* Gris clar per al text */
+            --color-completed: #10b981; /* Verd per completat */
+            --color-active: #ef4444; /* Vermell per actiu */
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--color-bg);
+            color: var(--color-text);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .timer-display {
+            font-size: 8rem; /* Mida gran per al cronòmetre */
+            font-weight: 700;
+            line-height: 1;
+        }
+        /* Estil per al botó de Set (cistella) - Més gran ara */
+        .set-box {
+            /* Mida augmentada per ser similar als botons de temps */
+            @apply w-14 h-14 md:w-16 md:h-16 flex items-center justify-center font-extrabold text-2xl rounded-xl cursor-pointer transition-colors duration-200 ease-in-out border-2 border-gray-600 shadow-md active:scale-95 select-none;
+        }
+        /* Estats dels sets */
+        .set-box-pending {
+            @apply bg-gray-700 text-gray-400;
+        }
+        .set-box-active {
+            background-color: var(--color-active);
+            @apply text-white border-red-400;
+        }
+        .set-box-completed {
+            background-color: var(--color-completed);
+            @apply text-white border-green-400;
+        }
+        /* Estils per als botons d'ajust (més grans i amb més ombra) */
+        .adjust-btn {
+            @apply p-3 w-24 bg-gray-700 text-xl font-extrabold rounded-xl hover:bg-gray-600 transition duration-150 shadow-lg active:scale-95;
+        }
+    </style>
+</head>
+<body class="p-4">
+
+    <!-- Contenidor principal de l'aplicació -->
+    <div id="app" class="w-full max-w-md mx-auto p-6 bg-gray-800 shadow-2xl rounded-xl">
+
+        <h1 class="text-3xl font-extrabold text-center mb-6 text-yellow-400">
+            5x5 Temporitzador de Descans
+        </h1>
+
+        <!-- PANELL D'AJUSTAMENT DE TEMPS -->
+        <div class="flex justify-center items-center space-x-4 mb-8">
+            <button id="btn-dec" class="adjust-btn text-red-400 border-2 border-red-400" aria-label="Disminuir 30 segons">
+                -30s
+            </button>
+
+            <div class="text-center">
+                <p class="text-sm text-gray-400 mb-1">Temps Base</p>
+                <span id="base-time-display" class="text-2xl font-bold text-yellow-400">1:30</span>
+            </div>
+
+            <button id="btn-inc" class="adjust-btn text-green-400 border-2 border-green-400" aria-label="Augmentar 30 segons">
+                +30s
+            </button>
+        </div>
+
+        <!-- VISUALITZACIÓ DEL TEMPORITZADOR -->
+        <div class="flex justify-center mb-10">
+            <span id="timer-display" class="timer-display text-yellow-400">
+                01:30
+            </span>
+        </div>
+
+        <!-- ESTATS DELS SETS (1 a 5) -->
+        <div id="sets-container" class="flex justify-between space-x-1 md:space-x-2 mb-10">
+            <!-- Els sets es generaran dinàmicament a JS -->
+        </div>
+
+        <!-- BOTÓ PRINCIPAL (START/PAUSE/RESET) -->
+        <div class="flex justify-center">
+            <button id="btn-main" class="w-full py-4 bg-yellow-500 text-gray-900 text-2xl font-extrabold rounded-xl shadow-lg hover:bg-yellow-400 transition duration-150 active:scale-95" aria-label="Iniciar/Aturar Temporitzador">
+                INICIAR
+            </button>
+        </div>
+        
+        <!-- SECCIÓ LLM (Gemini) -->
+        <div class="mt-6 p-4 bg-gray-700 rounded-xl shadow-inner border border-purple-600">
+            <button id="btn-gemini-tip" class="w-full py-3 bg-purple-600 text-white text-lg font-bold rounded-lg hover:bg-purple-500 transition duration-150 active:scale-95 flex items-center justify-center space-x-2">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9.006 17.551a.75.75 0 01-1.405-.487L8.655 15H5.75a.75.75 0 01-.734-.67L4.773 13.5H3.75a.75.75 0 01-.67-1.125l.894-1.789L3.483 8.35a.75.75 0 011.123-.734L6 8.655V5.75a.75.75 0 01.67-.734l1.547-.403 1.647-1.648a.75.75 0 011.058 0L12 3.844l1.125 1.125a.75.75 0 010 1.06L12 7.031l-1.125 1.125a.75.75 0 01-1.06 0L9.813 6.97zM21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>Consell 5x5 & Motivació</span>
+            </button>
+            <p id="gemini-output" class="mt-3 text-sm italic text-gray-300 min-h-[2rem]">Prem el botó per obtenir una dosi de motivació o un consell de tècnica.</p>
+            <div id="gemini-sources" class="text-xs mt-2 text-gray-400"></div>
+        </div>
+        
+        <!-- Missatges del Wake Lock -->
+        <p id="wake-lock-status" class="text-center text-xs mt-4 text-gray-500 italic"></p>
+
+        <!-- Àudio per a la notificació -->
+        <audio id="timer-sound" src="https://assets.mixkit.co/sfx/preview/mixkit-bell-ringing-and-gong-1111.mp3" preload="auto"></audio>
+    </div>
+
+    <script>
+        // Funció d'espera per implementar la pausa entre reintents (Exponential Backoff)
+        const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+        // Funció per processar la resposta de l'API i extreure text i citacions
+        function processGeminiResponse(result) {
+            const candidate = result.candidates?.[0];
+            const output = { text: "No s'ha pogut generar cap consell. Intenta-ho de nou.", sources: [] };
+
+            if (candidate && candidate.content?.parts?.[0]?.text) {
+                output.text = candidate.content.parts[0].text;
+            }
+
+            const groundingMetadata = candidate?.groundingMetadata;
+            if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                output.sources = groundingMetadata.groundingAttributions
+                    .map(attribution => ({
+                        uri: attribution.web?.uri,
+                        title: attribution.web?.title,
+                    }))
+                    .filter(source => source.uri && source.title); // Filtra per assegurar que les fonts siguin vàlides
+            }
+            return output;
+        }
+
+        /**
+         * Realitza la trucada a la Gemini API amb reintents automàtics (Backoff).
+         * @param {object} payload - El cos de la petició de l'API.
+         * @returns {Promise<object>} L'objecte de resposta JSON.
+         */
+        async function fetchWithBackoff(apiUrl, payload, maxRetries = 5) {
+            const body = JSON.stringify(payload);
+            const headers = { 'Content-Type': 'application/json' };
+
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(apiUrl, { method: 'POST', headers, body });
+                    if (response.ok) {
+                        return await response.json();
+                    } else if (response.status === 429 && i < maxRetries - 1) {
+                        // Codi 429: Too Many Requests. Espera exponencial i reintenta.
+                        const waitTime = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                        console.warn(`Error 429. Reintentant en ${Math.round(waitTime / 1000)}s...`);
+                        await delay(waitTime);
+                    } else {
+                        // Altres errors o últim intent fallit
+                        const errorData = await response.json();
+                        throw new Error(`Error API ${response.status}: ${errorData.error.message || response.statusText}`);
+                    }
+                } catch (error) {
+                    if (i === maxRetries - 1) {
+                        throw new Error(`Fallada permanent després de ${maxRetries} reintents: ${error.message}`);
+                    }
+                    console.error("Error durant fetch (no fatal):", error.message);
+                }
+            }
+            throw new Error("El fetch va fallar sense rebre resposta vàlida.");
+        }
+
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // =======================================================
+            // 1. VARIABLES GLOBALS
+            // =======================================================
+            const timerDisplay = document.getElementById('timer-display');
+            const baseTimeDisplay = document.getElementById('base-time-display');
+            const btnMain = document.getElementById('btn-main');
+            const btnInc = document.getElementById('btn-inc');
+            const btnDec = document.getElementById('btn-dec');
+            const setsContainer = document.getElementById('sets-container');
+            const timerSound = document.getElementById('timer-sound');
+            const wakeLockStatus = document.getElementById('wake-lock-status');
+            const btnGeminiTip = document.getElementById('btn-gemini-tip');
+            const geminiOutput = document.getElementById('gemini-output');
+            const geminiSources = document.getElementById('gemini-sources');
+            
+            // API Configuration
+            const apiKey = ""; // La clau API es proporciona pel runtime
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+            // Temps base en segons (1:30 per defecte = 90 segons)
+            let baseTimeSeconds = 90; 
+            let remainingTimeSeconds = baseTimeSeconds;
+            let timerInterval = null;
+            let timerIsRunning = false;
+            let startTime = 0; // Timestamp de quan es va iniciar el temporitzador
+            let wakeLock = null;
+
+            // Estat dels Sets (0: Pendent/Gris, 1: Actiu/Vermell, 2: Completat/Verd)
+            const NUM_SETS = 5;
+            let setStates = Array(NUM_SETS).fill(0);
+            setStates[0] = 1; // El set 1 comença com a Actiu (Vermell)
+
+            // =======================================================
+            // 2. FUNCIONS D'UTILITAT
+            // =======================================================
+
+            /**
+             * Formata els segons totals a M:SS (Ex: 90 -> 1:30)
+             * @param {number} totalSeconds - Temps total en segons.
+             * @returns {string} Temps formatat.
+             */
+            function formatTime(totalSeconds) {
+                const minutes = Math.floor(totalSeconds / 60);
+                const seconds = totalSeconds % 60;
+                const paddedMinutes = String(minutes).padStart(1, '0');
+                const paddedSeconds = String(seconds).padStart(2, '0');
+                return `${paddedMinutes}:${paddedSeconds}`;
+            }
+
+            /**
+             * Actualitza la interfície d'usuari (UI) del temporitzador.
+             */
+            function updateDisplay() {
+                remainingTimeSeconds = Math.max(0, remainingTimeSeconds); // Assegura que no sigui negatiu
+                timerDisplay.textContent = formatTime(remainingTimeSeconds);
+                baseTimeDisplay.textContent = formatTime(baseTimeSeconds);
+
+                // Actualitza el botó principal
+                if (timerIsRunning) {
+                    btnMain.textContent = 'ATURAR';
+                    btnMain.classList.replace('bg-yellow-500', 'bg-red-500');
+                    btnMain.classList.replace('hover:bg-yellow-400', 'hover:bg-red-400');
+                } else {
+                    btnMain.textContent = remainingTimeSeconds > 0 ? 'REPRENDRE' : 'INICIAR';
+                    if (remainingTimeSeconds === baseTimeSeconds || remainingTimeSeconds === 0) {
+                        btnMain.textContent = 'INICIAR';
+                    }
+                    btnMain.classList.replace('bg-red-500', 'bg-yellow-500');
+                    btnMain.classList.replace('hover:bg-red-400', 'hover:bg-yellow-400');
+                }
+            }
+
+            // =======================================================
+            // 3. WAKE LOCK (Mantenir la pantalla activa)
+            // =======================================================
+
+            /**
+             * Sol·licita un bloqueig de pantalla per evitar el mode repòs.
+             */
+            async function requestWakeLock() {
+                if ('wakeLock' in navigator) {
+                    try {
+                        wakeLock = await navigator.wakeLock.request('screen');
+                        wakeLock.addEventListener('release', () => {
+                            console.log('Wake Lock alliberat automàticament.');
+                            wakeLockStatus.textContent = 'Bloqueig de pantalla: Alliberat';
+                        });
+                        console.log('Wake Lock actiu!');
+                        wakeLockStatus.textContent = 'Bloqueig de pantalla: ACTIU';
+                    } catch (err) {
+                        console.error(`${err.name}, ${err.message}`);
+                        wakeLockStatus.textContent = 'Bloqueig de pantalla: No permès o fallit';
+                    }
+                } else {
+                    wakeLockStatus.textContent = 'El teu navegador no suporta Wake Lock.';
+                }
+            }
+
+            /**
+             * Allibera el bloqueig de pantalla.
+             */
+            function releaseWakeLock() {
+                if (wakeLock) {
+                    wakeLock.release();
+                    wakeLock = null;
+                    wakeLockStatus.textContent = '';
+                    console.log('Wake Lock alliberat manualment.');
+                }
+            }
+
+            // =======================================================
+            // 4. LÒGICA DEL TEMPORITZADOR
+            // =======================================================
+
+            /**
+             * Funció que s'executa a cada tick del temporitzador.
+             * Utilitza Date.now() per corregir la deriva de temps.
+             */
+            function timerTick() {
+                // Calcula el temps que ha passat des de l'inici del cronòmetre (en mil·lisegons)
+                const elapsedTime = Date.now() - startTime;
+                
+                // Calcula els segons que queden basant-se en el temps base i el temps transcorregut
+                remainingTimeSeconds = baseTimeSeconds - Math.floor(elapsedTime / 1000);
+
+                if (remainingTimeSeconds <= 0) {
+                    stopTimer();
+                    remainingTimeSeconds = 0;
+                    timerSound.play(); // Reprodueix el so d'alerta
+                    // Volem vibrar el mòbil si és possible
+                    if (navigator.vibrate) {
+                        navigator.vibrate([200, 100, 200]);
+                    }
+                }
+                
+                updateDisplay();
+            }
+
+            /**
+             * Inicia el temporitzador.
+             */
+            function startTimer() {
+                if (timerIsRunning) return;
+                
+                // Si el temps restant és igual al temps base, significa que estem començant des de zero.
+                if (remainingTimeSeconds === baseTimeSeconds) {
+                    // Si és un inici fresc, activem el set següent que no estigui completat
+                    const nextActiveIndex = setStates.findIndex(s => s === 1 || s === 0);
+                    if (nextActiveIndex !== -1 && setStates[nextActiveIndex] === 0) {
+                        setStates[nextActiveIndex] = 1; // Marca el set com a Actiu (Vermell)
+                    }
+                }
+
+                timerIsRunning = true;
+                // Calculem el startTime per tenir en compte el temps que ja ha passat si s'està reprenent
+                startTime = Date.now() - (baseTimeSeconds - remainingTimeSeconds) * 1000;
+                timerInterval = setInterval(timerTick, 100); // Ticks ràpids per a una actualització visual suau, la lògica es basa en Date.now()
+
+                requestWakeLock(); // Activa el bloqueig de pantalla
+                renderSetButtons(); // Assegura que l'estat del set actual sigui correcte
+                updateDisplay();
+            }
+
+            /**
+             * Atura el temporitzador.
+             */
+            function stopTimer() {
+                if (!timerIsRunning) return;
+
+                clearInterval(timerInterval);
+                timerInterval = null;
+                timerIsRunning = false;
+                
+                releaseWakeLock(); // Allibera el bloqueig de pantalla
+                updateDisplay();
+            }
+
+            /**
+             * Reinicia el temporitzador al temps base.
+             */
+            function resetTimer() {
+                stopTimer();
+                remainingTimeSeconds = baseTimeSeconds;
+                updateDisplay();
+            }
+
+            // =======================================================
+            // 5. LÒGICA DELS SETS
+            // =======================================================
+
+            /**
+             * Crea i renderitza els botons de Set.
+             */
+            function renderSetButtons() {
+                setsContainer.innerHTML = '';
+                setStates.forEach((state, index) => {
+                    const setNum = index + 1;
+                    const button = document.createElement('div');
+                    button.textContent = setNum;
+                    button.id = `set-${setNum}`;
+                    button.className = 'set-box';
+                    
+                    // Assigna l'estat inicial
+                    updateSetClass(button, state);
+
+                    // Lògica de toggle
+                    button.addEventListener('click', () => {
+                        let newState = 0; // Per defecte: Pendent/Gris
+                        
+                        if (setStates[index] === 0) {
+                            newState = 1; // Pendent -> Actiu/Vermell
+                        } else if (setStates[index] === 1) {
+                            newState = 2; // Actiu/Vermell -> Completat/Verd
+                        } else {
+                            newState = 0; // Completat/Verd -> Pendent/Gris
+                        }
+                        
+                        setStates[index] = newState;
+
+                        // Si es marca com a Completat (2), atura el temporitzador si estava corrent
+                        if (newState === 2) {
+                            if (timerIsRunning) {
+                                stopTimer();
+                                resetTimer();
+                            }
+                            // Assegura que només hi ha un set Actiu o cap.
+                            setStates = setStates.map((s, i) => (s === 1) ? 0 : s);
+                        }
+                        
+                        // Si es marca com a Actiu (1), desactiva els altres sets (excepte els completats)
+                        if (newState === 1) {
+                            setStates = setStates.map((s, i) => (i === index || s === 2) ? s : 0);
+                        }
+
+                        renderSetButtons(); // Re-renderitza els botons per reflectir el canvi
+                    });
+                    setsContainer.appendChild(button);
+                });
+            }
+
+            /**
+             * Actualitza la classe CSS d'un botó de set basant-se en el seu estat.
+             * @param {HTMLElement} button - L'element del botó.
+             * @param {number} state - L'estat (0, 1, 2).
+             */
+            function updateSetClass(button, state) {
+                button.classList.remove('set-box-pending', 'set-box-active', 'set-box-completed');
+                if (state === 1) {
+                    button.classList.add('set-box-active'); // Vermell (Actiu/A Fer)
+                } else if (state === 2) {
+                    button.classList.add('set-box-completed'); // Verd (Completat)
+                } else {
+                    button.classList.add('set-box-pending'); // Gris (Pendent)
+                }
+            }
+
+            // =======================================================
+            // 6. GESTIÓ D'ESDEVENIMENTS (LISTENERS)
+            // =======================================================
+
+            // Botó principal Start/Stop
+            btnMain.addEventListener('click', () => {
+                if (timerIsRunning) {
+                    stopTimer();
+                } else {
+                    // Si el temps és 0, reinicia abans de començar
+                    if (remainingTimeSeconds === 0) {
+                        remainingTimeSeconds = baseTimeSeconds;
+                        updateDisplay();
+                    }
+                    startTimer();
+                }
+            });
+
+            // Botons d'ajust de temps
+            btnInc.addEventListener('click', () => {
+                if (!timerIsRunning) {
+                    baseTimeSeconds += 30;
+                    remainingTimeSeconds = baseTimeSeconds;
+                    updateDisplay();
+                }
+            });
+
+            btnDec.addEventListener('click', () => {
+                if (!timerIsRunning && baseTimeSeconds > 30) {
+                    baseTimeSeconds -= 30;
+                    remainingTimeSeconds = baseTimeSeconds;
+                    updateDisplay();
+                }
+            });
+
+            // GESTIÓ DE VISIBILITAT (PER CORREGIR EL TEMPS EN SEGON PLA)
+            document.addEventListener('visibilitychange', () => {
+                if (timerIsRunning) {
+                    if (document.hidden) {
+                        // Alliberem el WakeLock quan l'aplicació s'amaga per estalviar bateria
+                        releaseWakeLock();
+                    } else {
+                        // Quan tornem a la vista, recalculem el temps transcorregut
+                        // i tornem a sol·licitar el WakeLock
+                        const timeLost = (Date.now() - startTime) / 1000;
+                        remainingTimeSeconds = baseTimeSeconds - Math.floor(timeLost);
+                        
+                        if (remainingTimeSeconds <= 0) {
+                            stopTimer();
+                            remainingTimeSeconds = 0;
+                            timerSound.play();
+                            if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+                        } else {
+                            // Si encara queda temps, reiniciem el timer amb el temps corregit
+                            startTime = Date.now() - (baseTimeSeconds - remainingTimeSeconds) * 1000;
+                            requestWakeLock();
+                        }
+                        
+                        updateDisplay();
+                    }
+                }
+            });
+            
+            // =======================================================
+            // 7. FUNCIÓ GEMINI API
+            // =======================================================
+
+            btnGeminiTip.addEventListener('click', fetchGeminiTip);
+
+            async function fetchGeminiTip() {
+                // Deshabilita el botó i mostra el missatge de càrrega
+                btnGeminiTip.disabled = true;
+                btnGeminiTip.textContent = 'Carregant consell...';
+                geminiOutput.innerHTML = '';
+                geminiSources.innerHTML = '';
+
+                // El System Prompt defineix la personalitat del model
+                const systemPrompt = "Actua com un entrenador de força (Powerlifting Coach) concís i motivador. Has de proporcionar un consell molt curt, d'una sola frase, que sigui o bé una frase motivacional poderosa o un consell tècnic clau per a un exercici 5x5 (com la posició de l'esquena, la profunditat de l'squat o el bloqueig del pes mort). La resposta ha de ser directa i inspiradora.";
+                
+                // El User Query és la petició específica
+                const userQuery = "Genera una cita motivacional curta o un consell tècnic ràpid per a l'entrenament de força 5x5.";
+
+                const payload = {
+                    contents: [{ parts: [{ text: userQuery }] }],
+                    // Habilita Google Search per obtenir consells actualitzats o inspiradors
+                    tools: [{ "google_search": {} }], 
+                    systemInstruction: {
+                        parts: [{ text: systemPrompt }]
+                    },
+                };
+                
+                try {
+                    const result = await fetchWithBackoff(apiUrl, payload);
+                    const response = processGeminiResponse(result);
+
+                    // Mostrar el resultat
+                    geminiOutput.textContent = response.text;
+                    
+                    if (response.sources.length > 0) {
+                        geminiSources.innerHTML = 'Font: ' + response.sources.map(s => 
+                            `<a href="${s.uri}" target="_blank" class="underline hover:text-white">${s.title.substring(0, 30)}...</a>`
+                        ).join(', ');
+                    }
+
+                } catch (error) {
+                    console.error("Error en la trucada a Gemini API:", error);
+                    geminiOutput.textContent = `Error: No s'ha pogut obtenir el consell. (${error.message})`;
+                } finally {
+                    // Restaura el botó
+                    btnGeminiTip.disabled = false;
+                    btnGeminiTip.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9.006 17.551a.75.75 0 01-1.405-.487L8.655 15H5.75a.75.75 0 01-.734-.67L4.773 13.5H3.75a.75.75 0 01-.67-1.125l.894-1.789L3.483 8.35a.75.75 0 011.123-.734L6 8.655V5.75a.75.75 0 01.67-.734l1.547-.403 1.647-1.648a.75.75 0 011.058 0L12 3.844l1.125 1.125a.75.75 0 010 1.06L12 7.031l-1.125 1.125a.75.75 0 01-1.06 0L9.813 6.97zM21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span>Consell 5x5 & Motivació</span>`;
+                }
+            }
+
+
+            // =======================================================
+            // 8. INICIALITZACIÓ
+            // =======================================================
+            updateDisplay();
+            renderSetButtons();
+        });
+    </script>
+</body>
+</html>
